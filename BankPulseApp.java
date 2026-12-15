@@ -1,230 +1,130 @@
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
 
 public class BankPulseApp {
+    private static final String DATA_FILE = "accounts.txt";
 
-    // ==========================================
-    // 1. Account Class (with Stretch Goal)
-    // ==========================================
-    static class Account {
-        public static final double SAVINGS_MIN_BALANCE = 500.00;
-
-        private final int accountNumber;
-        private final String holderName;
-        private final String accountType; // "SAVINGS" or "CURRENT"
-        private double balance;
-
-        public Account(int accountNumber, String holderName, String accountType) {
-            this.accountNumber = accountNumber;
-            this.holderName = holderName;
-            this.accountType = accountType.toUpperCase();
-            this.balance = 0.0;
-        }
-
-        public int getAccountNumber() {
-            return accountNumber;
-        }
-
-        public String getHolderName() {
-            return holderName;
-        }
-
-        public String getAccountType() {
-            return accountType;
-        }
-
-        public double getBalance() {
-            return balance;
-        }
-
-        public boolean deposit(double amount) {
-            if (amount <= 0) {
-                System.out.println("Error: Deposit amount must be greater than 0.");
-                return false;
-            }
-            balance += amount;
-            System.out.printf("Success: Deposited %.2f into Account #%d. New Balance: %.2f%n",
-                    amount, accountNumber, balance);
-            return true;
-        }
-
-        public boolean withdraw(double amount) {
-            if (amount <= 0) {
-                System.out.println("Error: Withdrawal amount must be greater than 0.");
-                return false;
-            }
-            if (amount > balance) {
-                System.out.printf("Error: Insufficient funds. Current balance is %.2f.%n", balance);
-                return false;
-            }
-            if ("SAVINGS".equals(accountType) && (balance - amount) < SAVINGS_MIN_BALANCE) {
-                System.out.printf("Error: SAVINGS accounts must maintain a minimum balance of %.2f. Max withdrawable: %.2f.%n",
-                        SAVINGS_MIN_BALANCE, Math.max(0, balance - SAVINGS_MIN_BALANCE));
-                return false;
-            }
-            balance -= amount;
-            System.out.printf("Success: Withdrew %.2f from Account #%d. New Balance: %.2f%n",
-                    amount, accountNumber, balance);
-            return true;
-        }
-
-        @Override
-        public String toString() {
-            return String.format("Account #%d | Holder: %-16s | Type: %-7s | Balance: %.2f",
-                    accountNumber, holderName, accountType, balance);
-        }
-    }
-
-    // ==========================================
-    // 2. Bank Class
-    // ==========================================
-    static class Bank {
-        private final List<Account> accounts;
-        private int nextAccountNumber;
-
-        public Bank() {
-            this.accounts = new ArrayList<>();
-            this.nextAccountNumber = 1001;
-        }
-
-        public Account openAccount(String name, String accountType) {
-            Account account = new Account(nextAccountNumber++, name, accountType);
-            accounts.add(account);
-            return account;
-        }
-
-        public Account findAccount(int accountNumber) {
-            for (Account account : accounts) {
-                if (account.getAccountNumber() == accountNumber) {
-                    return account;
-                }
-            }
-            return null;
-        }
-
-        public void listAccounts() {
-            if (accounts.isEmpty()) {
-                System.out.println("No accounts found. Open an account first.");
-                return;
-            }
-            System.out.println("\n--- Registered Accounts ---");
-            for (Account account : accounts) {
-                System.out.println(account);
-            }
-            System.out.println("---------------------------");
-        }
-    }
-
-    // ==========================================
-    // 3. Main Console Menu Loop
-    // ==========================================
     public static void main(String[] args) {
-        Bank bank = new Bank();
-        try (Scanner scanner = new Scanner(System.in)) {
-            boolean running = true;
-            
-            System.out.println("=== Welcome to BankPulse Console Banking ===");
-            
-            while (running) {
-                printMenu();
-                String choice = scanner.nextLine().trim();
-                
-                switch (choice) {
-                    case "1" -> handleOpenAccount(bank, scanner);
-                    case "2" -> handleDeposit(bank, scanner);
-                    case "3" -> handleWithdraw(bank, scanner);
-                    case "4" -> bank.listAccounts();
-                    case "5" -> {
-                        System.out.println("Exiting BankPulse. Goodbye!");
-                        running = false;
+        List<Account> loadedAccounts = FileStorage.loadAccounts(DATA_FILE);
+        Bank bank = new Bank(loadedAccounts);
+        Scanner scanner = new Scanner(System.in);
+
+        System.out.println("Loaded " + loadedAccounts.size() + " account(s) from " + DATA_FILE);
+
+        boolean running = true;
+        while (running) {
+            System.out.println("\n=== BankPulse Console ===");
+            System.out.println("1. Create Account");
+            System.out.println("2. Deposit");
+            System.out.println("3. Withdraw");
+            System.out.println("4. List All Accounts");
+            System.out.println("5. Print Statement");
+            System.out.println("6. Transfer Funds");
+            System.out.println("0. Save & Exit");
+            System.out.print("Choose an option: ");
+
+            String choice = scanner.nextLine().trim();
+
+            switch (choice) {
+                case "1":
+                    System.out.print("Account Number: ");
+                    String accNum = scanner.nextLine().trim();
+                    System.out.print("Holder Name: ");
+                    String name = scanner.nextLine().trim();
+                    System.out.print("Initial Deposit: ");
+                    double initDeposit = parseAmount(scanner.nextLine());
+                    if (bank.createAccount(accNum, name, initDeposit)) {
+                        System.out.println("Account created.");
+                    } else {
+                        System.out.println("Failed: Duplicate account number or invalid deposit.");
                     }
-                    default -> System.out.println("Invalid choice. Please select 1 to 5.");
-                }
+                    break;
+
+                case "2":
+                    System.out.print("Account Number: ");
+                    Account depAcc = bank.findAccount(scanner.nextLine());
+                    if (depAcc == null) {
+                        System.out.println("Account not found.");
+                        break;
+                    }
+                    System.out.print("Deposit Amount: ");
+                    double depAmt = parseAmount(scanner.nextLine());
+                    if (depAcc.deposit(depAmt)) {
+                        System.out.printf("Deposited %.2f. New balance: %.2f%n", depAmt, depAcc.getBalance());
+                    } else {
+                        System.out.println("Invalid deposit amount.");
+                    }
+                    break;
+
+                case "3":
+                    System.out.print("Account Number: ");
+                    Account witAcc = bank.findAccount(scanner.nextLine());
+                    if (witAcc == null) {
+                        System.out.println("Account not found.");
+                        break;
+                    }
+                    System.out.print("Withdrawal Amount: ");
+                    double witAmt = parseAmount(scanner.nextLine());
+                    if (witAcc.withdraw(witAmt)) {
+                        System.out.printf("Withdrew %.2f. New balance: %.2f%n", witAmt, witAcc.getBalance());
+                    } else {
+                        System.out.println("Insufficient funds or invalid amount.");
+                    }
+                    break;
+
+                case "4":
+                    List<Account> all = bank.getAccounts();
+                    if (all.isEmpty()) {
+                        System.out.println("No accounts available.");
+                    } else {
+                        for (Account a : all) {
+                            System.out.println(a);
+                        }
+                    }
+                    break;
+
+                case "5":
+                    System.out.print("Account Number: ");
+                    Account stmtAcc = bank.findAccount(scanner.nextLine());
+                    if (stmtAcc == null) {
+                        System.out.println("Account not found.");
+                    } else {
+                        stmtAcc.printStatement();
+                    }
+                    break;
+
+                case "6":
+                    System.out.print("From Account Number: ");
+                    String fromNum = scanner.nextLine();
+                    System.out.print("To Account Number: ");
+                    String toNum = scanner.nextLine();
+                    System.out.print("Transfer Amount: ");
+                    double xferAmt = parseAmount(scanner.nextLine());
+                    if (bank.transferFunds(fromNum, toNum, xferAmt)) {
+                        System.out.println("Transfer completed.");
+                    } else {
+                        System.out.println("Transfer failed (check account numbers or balance).");
+                    }
+                    break;
+
+                case "0":
+                    FileStorage.saveAccounts(bank.getAccounts(), DATA_FILE);
+                    System.out.println("Accounts saved to " + DATA_FILE + ". Goodbye!");
+                    running = false;
+                    break;
+
+                default:
+                    System.out.println("Invalid option.");
             }
         }
+        scanner.close();
     }
 
-    private static void printMenu() {
-        System.out.println("\n1) Open account");
-        System.out.println("2) Deposit");
-        System.out.println("3) Withdraw");
-        System.out.println("4) List accounts");
-        System.out.println("5) Exit");
-        System.out.print("Enter choice: ");
-    }
-
-    private static void handleOpenAccount(Bank bank, Scanner scanner) {
-        System.out.print("Enter account holder name: ");
-        String name = scanner.nextLine().trim();
-        if (name.isEmpty()) {
-            System.out.println("Error: Holder name cannot be empty.");
-            return;
-        }
-
-        System.out.print("Select account type (1 for SAVINGS, 2 for CURRENT): ");
-        String typeChoice = scanner.nextLine().trim();
-        String accountType;
-        if (null == typeChoice) {
-            System.out.println("Error: Invalid account type. Choose 1 or 2.");
-            return;
-        } else switch (typeChoice) {
-            case "1" -> accountType = "SAVINGS";
-            case "2" -> accountType = "CURRENT";
-            default -> {
-                System.out.println("Error: Invalid account type. Choose 1 or 2.");
-                return;
-            }
-        }
-
-        Account created = bank.openAccount(name, accountType);
-        System.out.printf("Success: Opened %s Account #%d for %s (Balance: %.2f)%n",
-                created.getAccountType(), created.getAccountNumber(),
-                created.getHolderName(), created.getBalance());
-    }
-
-    private static void handleDeposit(Bank bank, Scanner scanner) {
-        Account account = promptForAccount(bank, scanner);
-        if (account == null) return;
-
-        Double amount = promptForAmount(scanner, "Enter deposit amount: ");
-        if (amount == null) return;
-
-        account.deposit(amount);
-    }
-
-    private static void handleWithdraw(Bank bank, Scanner scanner) {
-        Account account = promptForAccount(bank, scanner);
-        if (account == null) return;
-
-        Double amount = promptForAmount(scanner, "Enter withdrawal amount: ");
-        if (amount == null) return;
-
-        account.withdraw(amount);
-    }
-
-    private static Account promptForAccount(Bank bank, Scanner scanner) {
-        System.out.print("Enter account number: ");
+    private static double parseAmount(String input) {
         try {
-            int accNum = Integer.parseInt(scanner.nextLine().trim());
-            Account account = bank.findAccount(accNum);
-            if (account == null) {
-                System.out.println("Error: Account #" + accNum + " not found.");
-            }
-            return account;
+            return Double.parseDouble(input.trim());
         } catch (NumberFormatException e) {
-            System.out.println("Error: Please enter a valid numeric account number.");
-            return null;
-        }
-    }
-
-    private static Double promptForAmount(Scanner scanner, String prompt) {
-        System.out.print(prompt);
-        try {
-            return Double.valueOf(scanner.nextLine().trim());
-        } catch (NumberFormatException e) {
-            System.out.println("Error: Please enter a valid numeric amount.");
-            return null;
+            return -1;
         }
     }
 }
